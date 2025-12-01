@@ -3,6 +3,50 @@
 #include "esp_timer.h"
 #include "../Orbitron_Bold24pt7b.h"
 
+
+
+
+static const uint8_t dino[364] = {
+    0, 0, 0, 64, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 84, 149, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 165, 86, 69, 5, 0, 0, 0, 0, 0, 0, 0, 0,
+    64, 85, 106, 169, 150, 6, 0, 0, 0, 0, 0, 0, 0, 0,
+    144, 170, 26, 169, 90, 1, 0, 0, 0, 0, 0, 0, 0, 0,
+    164, 170, 106, 169, 106, 5, 0, 0, 0, 0, 0, 0, 0, 0,
+    100, 170, 170, 170, 106, 6, 0, 0, 0, 0, 0, 0, 0, 0,
+    164, 170, 170, 170, 106, 1, 0, 0, 0, 0, 0, 0, 0, 0,
+    164, 170, 86, 169, 169, 1, 20, 80, 0, 0, 0, 0, 0, 0,
+    84, 85, 165, 170, 169, 1, 25, 100, 0, 0, 0, 0, 0, 0,
+    144, 170, 170, 170, 169, 86, 26, 105, 0, 0, 0, 0, 0, 0,
+    64, 170, 170, 90, 175, 106, 85, 106, 80, 0, 0, 0, 0, 0,
+    0, 85, 85, 213, 175, 170, 106, 101, 100, 0, 0, 0, 0, 0,
+    0, 0, 0, 208, 191, 170, 170, 90, 105, 80, 0, 0, 0, 0,
+    0, 0, 0, 80, 191, 170, 170, 106, 105, 100, 0, 0, 0, 0,
+    0, 0, 0, 64, 189, 170, 170, 170, 85, 105, 0, 0, 0, 0,
+    0, 0, 0, 0, 189, 90, 170, 170, 170, 85, 1, 0, 0, 80,
+    0, 0, 0, 0, 244, 86, 170, 90, 85, 90, 1, 0, 64, 81,
+    0, 0, 0, 0, 244, 166, 169, 166, 106, 105, 80, 17, 69, 102,
+    0, 0, 0, 0, 253, 167, 169, 169, 170, 165, 149, 101, 89, 105,
+    0, 0, 0, 0, 244, 167, 169, 169, 170, 154, 90, 85, 165, 122,
+    0, 0, 0, 64, 213, 105, 169, 169, 170, 154, 170, 170, 170, 31,
+    0, 0, 0, 64, 71, 90, 175, 169, 170, 154, 170, 170, 250, 7,
+    0, 0, 0, 64, 71, 246, 255, 169, 170, 154, 170, 170, 255, 1,
+    0, 0, 0, 0, 65, 214, 255, 169, 170, 182, 170, 250, 127, 0,
+    0, 0, 0, 0, 0, 209, 255, 169, 170, 246, 255, 255, 31, 0
+};
+
+static const int dino_colors[8] = {
+    0,
+    0,
+    0x71f0,
+    0x590c,
+    0,
+    0,
+    0x2ec3,
+    0x2cc3
+};
+
+
 // Lookup table pour FastSin: 128 entrées, valeurs de 0 à 255
 // Représente une demi-période de sinusoïde (0 à π)
 static const uint8_t sin_lookup[128] = {
@@ -84,6 +128,29 @@ static float fastSqrt(long x)
     return result + 0.5f; // Arrondi au plus proche
 };
 
+
+static int indexDino(int originX, int originY, int currentX, int currentY, bool flip = false)
+{
+    int relX = currentX - originX;
+    int relY = currentY - originY;
+
+    if (relX < 0 || relX >= 56 || relY < 0 || relY >= 26) {
+        return 0; 
+    }
+    
+    int px;
+    int idx;
+    if (flip) {
+        px = (56 - relX) >> 2;
+        idx = (56 - relX) - (px << 2);
+    } else {
+        px = relX >> 2;
+        idx = relX - (px << 2);
+    }
+
+    return (dino[relY * 14 + px] >> (idx << 1)) & 0x03;
+}
+
 // Fonction FastSin: prend un angle en radians, retourne une valeur entre 0 et 255
 static uint8_t FastSin(float radians)
 {
@@ -100,7 +167,7 @@ static float FastSinf(float radians)
 }
 
 ViewPlasma::ViewPlasma(AppState &state, LGFX &lcd)
-    : m_state(state), m_lcd(lcd), tempo(0.0f)
+    : m_state(state), m_lcd(lcd), tempo(0.0f), posDyn(100), posDyn2(-183)
 {
 }
 
@@ -122,42 +189,85 @@ void ViewPlasma::renderPlasma(LGFX_Sprite &spr)
     const int cx = width >> 1;
     const int cy = height >> 1;
 
+    posDyn--;
+    if (posDyn < -56) {
+        posDyn = 100;
+    }
+    int posDynY = 54;
+    if ((posDyn & 7) == 0) {
+        posDynY += 1;
+    }
+
+    posDyn2++;
+    if (posDyn2 > 160) {
+        posDyn2 = -183;
+    }
+    int posDynY2 = 58;
+    if ((posDyn2 & 7) == 0) {
+        posDynY2 -= 1;
+    }
+
+
     spr.startWrite(); // Commencer l'écriture pour de meilleures performances
+
+    int rx = 0;
+    int ry = 0;
 
     for (int y = 0; y < height; y += 4)
     {
+        rx = 0;
+
         for (int x = 0; x < width; x += 4)
         {
-            // Calcul des distances au centre
-            long dx = x - cx;
-            long dy = y - cy;
-            float dist = fastSqrt(dx * dx + dy * dy);
+            int color = -1;
+            int idxDino = indexDino(posDyn, posDynY, rx, ry, false);
+            if (idxDino > 0) {
+                color = dino_colors[idxDino];
+            } else {
+                idxDino = indexDino(posDyn2, posDynY2, rx, ry, true);
+                if (idxDino > 0) {
+                    color = dino_colors[idxDino + 4];
+                }
+            }
 
-            // Multiples ondes sinusoïdales
-            float x1 = x * 0.04f;
-            float y1 = y * 0.03f;
+            if (color >= 0) {
+                spr.fillRect(x, y, 4, 4, color);
+            } else {
+                // Calcul des distances au centre
+                long dx = x - cx;
+                long dy = y - cy;
+                float dist = fastSqrt(dx * dx + dy * dy);
 
-            float val1 = FastSinf(x1 + tempo);
-            float val2 = FastSinf(y1 - tempo * 0.7f);
-            float val3 = FastSinf(x1 + y1 + tempo * 1.2f);
-            float val4 = FastSinf(dist * 0.05f - tempo * 0.5f);
+                // Multiples ondes sinusoïdales
+                float x1 = x * 0.04f;
+                float y1 = y * 0.03f;
 
-            // Combinaison des ondes
-            float plasma = val1 + val2 + val3 + val4;
+                float val1 = FastSinf(x1 + tempo);
+                float val2 = FastSinf(y1 - tempo * 0.7f);
+                float val3 = FastSinf(x1 + y1 + tempo * 1.2f);
+                float val4 = FastSinf(dist * 0.05f - tempo * 0.5f);
 
-            // Mapping en couleurs RGB avec palette type demo-scene
-            uint8_t r = FastSin(plasma + tempo * 0.3f);
-            uint8_t g = FastSin(plasma + tempo * 0.5f + 1.33f);
-            uint8_t b = FastSin(plasma + tempo * 0.7f + 2.66f);
+                // Combinaison des ondes
+                float plasma = val1 + val2 + val3 + val4;
 
-            // Créer la couleur 16-bit
-            // uint16_t color = m_lcd.color565(r, g, b);
-            // uint16_t color = r >> 3 << 11 | g >> 2 << 5 | b >> 3; // Equivalent à color565
-            uint16_t color = r >> 4 << 12 | g >> 3 << 6 | b >> 4 << 1;
+                // Mapping en couleurs RGB avec palette type demo-scene
+                uint8_t r = FastSin(plasma + tempo * 0.3f);
+                uint8_t g = FastSin(plasma + tempo * 0.5f + 1.33f);
+                uint8_t b = FastSin(plasma + tempo * 0.7f + 2.66f);
 
-            // Dessiner le pixel
-            spr.fillRect(x, y, 4, 4, color);
+                // Créer la couleur 16-bit
+                // uint16_t color = m_lcd.color565(r, g, b);
+                // uint16_t color = r >> 3 << 11 | g >> 2 << 5 | b >> 3; // Equivalent à color565
+                uint16_t color = r >> 4 << 12 | g >> 3 << 6 | b >> 4 << 1;
+
+                // Dessiner le pixel
+                spr.fillRect(x, y, 4, 4, color);
+            }
+
+            rx++;
         }
+
+        ry++;
     }
 
     spr.endWrite(); // Terminer l'écriture

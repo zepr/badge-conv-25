@@ -20,6 +20,8 @@ private:
     AppState &m_state;
     LGFX &m_lcd;
     float tempo;
+    int posDyn;
+    int posDyn2;
 };
 
 #endif // VIEW_PLASMA_H
