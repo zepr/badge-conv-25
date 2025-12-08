@@ -19,6 +19,7 @@
 
 #include "views/view_qrcode.h"
 #include "views/view_badge.h"
+#include "views/view_no_internet.h"
 #include "views/view_game.h"
 #include "views/view_cat.h"
 #include "views/view_program.h"
@@ -65,8 +66,9 @@ extern "C" void app_main(void)
   // Ajout des vues
   displayManager.addView(std::make_unique<ViewBadge>(appState, lcd));
   displayManager.addView(std::make_unique<ViewPlasma>(appState, lcd));
-  displayManager.addView(std::make_unique<ViewQRCode>());
-  displayManager.addView(std::make_unique<ViewProgram>(appState, lcd));
+  displayManager.addView(std::make_unique<ViewNoInternet>(appState, lcd));
+  //displayManager.addView(std::make_unique<ViewQRCode>());
+  //displayManager.addView(std::make_unique<ViewProgram>(appState, lcd));
   displayManager.addView(std::make_unique<ViewGame>(appState, lcd));
   displayManager.addView(std::make_unique<ViewCat>(appState, lcd));
 //  displayManager.addView(std::make_unique<ViewBattery>(&batteryMonitor));
