@@ -204,7 +204,7 @@ void ViewPlasma::renderPlasma(LGFX_Sprite &spr)
     }
     int posDynY2 = 58;
     if ((posDyn2 & 7) == 0) {
-        posDynY2 -= 1;
+        posDynY2 += 1;
     }
 
 
