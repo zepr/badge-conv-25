@@ -321,7 +321,7 @@ void ViewCat::render(LGFX &display, LGFX_Sprite &spr)
     else if (m_cat_state == LION)
     {
         spr.setTextColor(m_colRed);
-        spr.drawString("ROAAARRR!!!", m_state.screenW / 2, m_state.screenH - 20);
+        spr.drawString("I'm sexy and i know I.T.", m_state.screenW / 2, m_state.screenH - 20);
     }
     
     spr.setTextDatum(TL_DATUM);

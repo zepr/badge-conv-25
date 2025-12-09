@@ -251,7 +251,7 @@ void ViewBadge::renderHeader(LGFX_Sprite &spr)
     if (percent > target_percent)
         percent = target_percent;
     char buf[32];
-    snprintf(buf, sizeof(buf), "%d%% G2S", percent);
+    snprintf(buf, sizeof(buf), "%d%% DevOps", percent);
     drawNeonText(spr, buf, m_state.screenW / 2, 20, colCyan);
 }
 
@@ -547,130 +547,133 @@ void ViewBadge::renderMicroprocessor(LGFX_Sprite &spr)
     uint8_t redComponent = (uint8_t)(cyanR * alpha + bgR * (1.0f - alpha));
     uint8_t greenComponent = (uint8_t)(cyanG * alpha + bgG * (1.0f - alpha));
     uint8_t blueComponent = (uint8_t)(cyanB * alpha + bgB * (1.0f - alpha));
-    uint16_t chipColor = m_lcd.color565(redComponent, greenComponent, blueComponent);
+    uint16_t helmColor = m_lcd.color565(redComponent, greenComponent, blueComponent);
 
     // Position centrale en bas de l'écran
     int centerX = m_state.screenW / 2;
     int centerY = m_state.screenH - 30;
-    int chipWidth = 40;
-    int chipHeight = 30;
-    int pinLength = 12;
-    int pinCount = 6; // Nombre de pins de chaque côté
+    
+    // Dimensions du logo Kubernetes (barre de bateau / helm)
+    float outerRadius = 18.0f;   // Rayon externe (réduit)
+    float innerRadius = 6.0f;    // Rayon du moyeu central
+    int numSpokes = 7;           // Kubernetes a 7 branches
+    int ballRadius = 3;          // Rayon des boules au bout des branches
+    int spokeThickness = 2;      // Épaisseur des branches
 
-    // Définir les points du microprocesseur dans l'ordre du tracé
-    struct Point
+    // Angle de rotation (tourne après dessin complet)
+    float rotationAngle = 0.0f;
+    if (m_state.chip_animation_progress >= 1.0f)
     {
-        int x, y;
-        bool draw; // true = dessiner, false = déplacement stylo relevé
+        // Rotation continue basée sur intensity_pulse (environ 1 tour en 10 secondes)
+        rotationAngle = m_state.intensity_pulse * 0.3f;
+    }
+
+    // Fonction pour calculer un point avec rotation
+    auto rotatedPoint = [centerX, centerY, rotationAngle](float radius, float angle) -> std::pair<int, int> {
+        float finalAngle = angle + rotationAngle;
+        int x = centerX + (int)(radius * cosf(finalAngle));
+        int y = centerY + (int)(radius * sinf(finalAngle));
+        return {x, y};
     };
 
-    // Liste des segments à dessiner (forme de microprocesseur avec pins)
-    std::vector<Point> chipPath;
+    // Angle de départ (décalé pour que le premier spoke soit en haut)
+    float startAngle = -3.14159f / 2.0f; // -90 degrés
+    float spokeAngle = 2.0f * 3.14159f / numSpokes;
 
-    // Commencer en haut à gauche du chip
-    int left = centerX - chipWidth / 2;
-    int right = centerX + chipWidth / 2;
-    int top = centerY - chipHeight / 2;
-    int bottom = centerY + chipHeight / 2;
-
-    // Pins gauches (de haut en bas) - dessiner uniquement les pins, pas les déplacements entre
-    for (int i = 0; i < pinCount; i++)
-    {
-        int pinY = top + (chipHeight * i / (pinCount - 1));
-
-        if (i > 0)
-        {
-            // Déplacement vers la prochaine pin (stylo relevé)
-            chipPath.push_back({left - pinLength, pinY, false});
-        }
-        else
-        {
-            // Premier point (démarrage)
-            chipPath.push_back({left - pinLength, pinY, true});
-        }
-
-        // Dessiner la pin
-        chipPath.push_back({left, pinY, true});
-    }
-
-    // Déplacement vers le coin haut-gauche du chip (stylo relevé)
-    chipPath.push_back({left, top, false});
-
-    // Contour du chip (sens horaire depuis coin haut-gauche)
-    chipPath.push_back({left, top, true});
-    chipPath.push_back({right, top, true});
-    chipPath.push_back({right, bottom, true});
-    chipPath.push_back({left, bottom, true});
-    chipPath.push_back({left, top, true});
-
-    // Déplacement vers la première pin droite (stylo relevé)
-    chipPath.push_back({right, top, false});
-
-    // Pins droites (de haut en bas)
-    for (int i = 0; i < pinCount; i++)
-    {
-        int pinY = top + (chipHeight * i / (pinCount - 1));
-
-        if (i > 0)
-        {
-            // Déplacement vers la prochaine pin (stylo relevé)
-            chipPath.push_back({right, pinY, false});
-        }
-
-        // Dessiner la pin
-        chipPath.push_back({right + pinLength, pinY, true});
-    }
-
-    // Déplacement vers le marqueur central (stylo relevé)
-    int markSize = 6;
-    chipPath.push_back({centerX - markSize, centerY - markSize, false});
-
-    // Petit carré au centre (marqueur du chip)
-    chipPath.push_back({centerX - markSize, centerY - markSize, true});
-    chipPath.push_back({centerX + markSize, centerY - markSize, true});
-    chipPath.push_back({centerX + markSize, centerY + markSize, true});
-    chipPath.push_back({centerX - markSize, centerY + markSize, true});
-    chipPath.push_back({centerX - markSize, centerY - markSize, true});
-
-    // Calculer la longueur totale du chemin
-    int totalSegments = chipPath.size() - 1;
-
-    // Déterminer combien de segments dessiner selon la progression
+    // Calculer le nombre total de segments pour l'animation progressive
+    // Cercle externe: 28 segments + Moyeu: 7 segments + Branches: 7 segments + Boules: 7
+    const int circleSegments = 28;
+    int totalElements = circleSegments + numSpokes + numSpokes + numSpokes; // cercle + moyeu + branches + boules
+    
     float progress = m_state.chip_animation_progress;
-    int segmentsToDraw = 0;
-    float segmentProgress = 0.0f;
+    int elementsToDraw = (int)(progress * totalElements);
 
-    // Phase de dessin (0.0 à 1.0)
-    segmentsToDraw = (int)(progress * totalSegments);
-    segmentProgress = (progress * totalSegments) - segmentsToDraw;
-
-    // Dessiner les segments complets
-    for (int i = 0; i < segmentsToDraw && i < totalSegments; i++)
+    // === 1. CERCLE EXTERNE (dessiné en premier) ===
+    int circleElementsDrawn = (elementsToDraw > circleSegments) ? circleSegments : elementsToDraw;
+    
+    if (circleElementsDrawn > 0)
     {
-        // Dessiner uniquement si le flag draw est true
-        if (chipPath[i + 1].draw)
+        auto [prevX, prevY] = rotatedPoint(outerRadius, startAngle);
+        for (int i = 1; i <= circleElementsDrawn; i++)
         {
-            spr.drawLine(chipPath[i].x, chipPath[i].y,
-                         chipPath[i + 1].x, chipPath[i + 1].y, chipColor);
+            float angle = startAngle + (2.0f * 3.14159f * i / circleSegments);
+            auto [x, y] = rotatedPoint(outerRadius, angle);
+            spr.drawLine(prevX, prevY, x, y, helmColor);
+            prevX = x;
+            prevY = y;
         }
     }
 
-    // Dessiner le segment partiel (en cours de tracé) et le pointeur
-    if (segmentsToDraw < totalSegments && progress < 1.0f)
+    // === 2. MOYEU CENTRAL (heptagone) ===
+    int hubStart = circleSegments;
+    int hubElementsDrawn = 0;
+    if (elementsToDraw > hubStart)
     {
-        int x1 = chipPath[segmentsToDraw].x;
-        int y1 = chipPath[segmentsToDraw].y;
-        int x2 = chipPath[segmentsToDraw + 1].x;
-        int y2 = chipPath[segmentsToDraw + 1].y;
-
-        int partialX = x1 + (int)((x2 - x1) * segmentProgress);
-        int partialY = y1 + (int)((y2 - y1) * segmentProgress);
-
-        // Dessiner le segment partiel seulement si draw est true
-        if (chipPath[segmentsToDraw + 1].draw && segmentProgress > 0.0f)
+        hubElementsDrawn = ((elementsToDraw - hubStart) > numSpokes) ? numSpokes : (elementsToDraw - hubStart);
+    }
+    
+    if (hubElementsDrawn > 0)
+    {
+        auto [prevHubX, prevHubY] = rotatedPoint(innerRadius, startAngle);
+        for (int i = 1; i <= hubElementsDrawn; i++)
         {
-            spr.drawLine(x1, y1, partialX, partialY, chipColor);
+            float angle = startAngle + i * spokeAngle;
+            auto [x, y] = rotatedPoint(innerRadius, angle);
+            spr.drawLine(prevHubX, prevHubY, x, y, helmColor);
+            prevHubX = x;
+            prevHubY = y;
         }
+        // Fermer le moyeu si tous les segments sont dessinés
+        if (hubElementsDrawn == numSpokes)
+        {
+            auto [firstX, firstY] = rotatedPoint(innerRadius, startAngle);
+            auto [lastX, lastY] = rotatedPoint(innerRadius, startAngle + numSpokes * spokeAngle);
+            spr.drawLine(lastX, lastY, firstX, firstY, helmColor);
+        }
+    }
+
+    // === 3. BRANCHES RADIALES (épaisses) ===
+    int spokesStart = circleSegments + numSpokes;
+    int spokesDrawn = 0;
+    if (elementsToDraw > spokesStart)
+    {
+        spokesDrawn = ((elementsToDraw - spokesStart) > numSpokes) ? numSpokes : (elementsToDraw - spokesStart);
+    }
+    
+    for (int i = 0; i < spokesDrawn; i++)
+    {
+        float angle = startAngle + i * spokeAngle;
+        float finalAngle = angle + rotationAngle;
+        auto [innerX, innerY] = rotatedPoint(innerRadius, angle);
+        auto [outerX, outerY] = rotatedPoint(outerRadius - ballRadius, angle);
+        
+        // Dessiner une branche épaisse (ligne principale + lignes parallèles)
+        spr.drawLine(innerX, innerY, outerX, outerY, helmColor);
+        
+        // Lignes parallèles pour l'épaisseur (perpendiculaire à la direction de la branche)
+        float perpAngle = finalAngle + 3.14159f / 2.0f;
+        for (int t = 1; t <= spokeThickness; t++)
+        {
+            int offsetX = (int)(t * cosf(perpAngle));
+            int offsetY = (int)(t * sinf(perpAngle));
+            spr.drawLine(innerX + offsetX, innerY + offsetY, outerX + offsetX, outerY + offsetY, helmColor);
+            spr.drawLine(innerX - offsetX, innerY - offsetY, outerX - offsetX, outerY - offsetY, helmColor);
+        }
+    }
+
+    // === 4. BOULES AU BOUT DES BRANCHES ===
+    int ballsStart = circleSegments + numSpokes + numSpokes;
+    int ballsDrawn = 0;
+    if (elementsToDraw > ballsStart)
+    {
+        ballsDrawn = ((elementsToDraw - ballsStart) > numSpokes) ? numSpokes : (elementsToDraw - ballsStart);
+    }
+    
+    for (int i = 0; i < ballsDrawn; i++)
+    {
+        float angle = startAngle + i * spokeAngle;
+        auto [ballX, ballY] = rotatedPoint(outerRadius, angle);
+        spr.fillCircle(ballX, ballY, ballRadius, helmColor);
     }
 }
 

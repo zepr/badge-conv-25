@@ -17,11 +17,11 @@ struct UserInfo
 
 // À personnaliser
 const UserInfo user_info = {
-    "Sergent",            // nom
-    "Yann",               // prénom
-    "open|core",          // équipe
-    "Ecully",             // ville
-    "Gardien des Pixels", // poste
+    "Xxxxx",            // nom
+    "Xxxxxx",               // prénom
+    "Ecully",          // équipe
+    "GROUPAMA",             // ville
+    "Supports & Services", // poste
     "MDyloh2NUAa6"        // accessBadgeToken
 };
 
